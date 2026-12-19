@@ -7,7 +7,7 @@
 #   5432 — PostgreSQL (matches spring.r2dbc / spring.flyway in application.yaml)
 #   9092 — Kafka      (matches spring.kafka.bootstrap-servers)
 #   8090 — Kafka UI   (http://localhost:8090; 8080 is left for the app itself)
-#   3000 — Grafana    (http://localhost:3000, admin/admin): metrics, traces and logs in one place
+#   3000 — Grafana    (http://localhost:3000, admin/Ab123456): metrics, traces and logs in one place
 #   4317 — OTLP gRPC  (collector inside grafana/otel-lgtm)
 #   4318 — OTLP HTTP  (the app exports traces here with the 'observability' profile)
 #
@@ -86,6 +86,9 @@ services:
   otel-lgtm:
     image: grafana/otel-lgtm:latest
     container_name: customer-profile-otel-lgtm
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-Ab123456}
     ports:
       - "3000:3000"
       - "4317:4317"
