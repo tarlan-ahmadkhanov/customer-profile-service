@@ -1,0 +1,11 @@
+# Production logging: one JSON document per line in Logstash format on stdout.
+# Includes traceId/spanId from MDC, so logs can be correlated with traces.
+# Enable with: SPRING_PROFILES_ACTIVE=prod
+logging:
+  structured:
+    format:
+      console: logstash
+    json:
+      add:
+        service: ${spring.application.name}
+        environment: ${APP_ENV:prod}

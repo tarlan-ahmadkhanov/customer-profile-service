@@ -1,0 +1,22 @@
+# Local observability profile: everything the local Grafana stack needs from the app.
+# Enable with: SPRING_PROFILES_ACTIVE=observability
+#
+# - traces are exported over OTLP to the collector in docker-compose (otel-lgtm)
+# - logs are additionally written as JSON (Logstash format) to ./logs, where Fluent Bit tails
+#   them and ships them to Loki. The console keeps the human-readable format.
+management:
+  tracing:
+    export:
+      otlp:
+        enabled: true
+
+logging:
+  file:
+    name: logs/customer-profile-service.log
+  structured:
+    format:
+      file: logstash
+    json:
+      add:
+        service: ${spring.application.name}
+        environment: ${APP_ENV:local}

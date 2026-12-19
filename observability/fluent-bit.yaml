@@ -1,0 +1,29 @@
+# Fluent Bit: tails the app's JSON log file and ships it to Loki (inside the otel-lgtm container).
+service:
+  flush: 1
+  log_level: info
+  parsers_file: parsers.conf
+
+parsers:
+  - name: app_json
+    format: json
+    time_key: "@timestamp"
+    time_format: "%Y-%m-%dT%H:%M:%S.%L%z"
+
+pipeline:
+  inputs:
+    - name: tail
+      path: /var/log/app/*.log
+      parser: app_json
+      read_from_head: true
+      refresh_interval: 5
+
+  outputs:
+    - name: loki
+      match: "*"
+      host: otel-lgtm
+      port: 3100
+      # Low-cardinality labels only; everything else (traceId, customerId, ...) stays in the JSON line
+      labels: job=customer-profile-service
+      label_keys: $service,$level
+      line_format: json

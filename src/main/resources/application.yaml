@@ -1,0 +1,68 @@
+spring:
+  application:
+    name: customer-profile-service
+
+  # Runtime access to the database (reactive)
+  r2dbc:
+    url: r2dbc:postgresql://localhost:5432/customer_profile
+    username: customer_profile
+    password: ${CUSTOMER_PROFILE_DB_PASSWORD:customer_profile}
+
+  # Flyway works over JDBC, so it is configured separately from R2DBC
+  flyway:
+    enabled: true
+    url: jdbc:postgresql://localhost:5432/customer_profile
+    user: customer_profile
+    password: ${CUSTOMER_PROFILE_DB_PASSWORD:customer_profile}
+    locations: classpath:db/migration
+
+  kafka:
+    bootstrap-servers: localhost:9092
+
+  reactor:
+    # Carries the trace context (traceId/spanId in MDC) across reactive operators and threads
+    context-propagation: auto
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        # Off by default so that local runs and tests do not spam errors when no collector is up.
+        # Enabled by the 'observability' profile, or with OTEL_TRACING_ENABLED=true.
+        enabled: ${OTEL_TRACING_ENABLED:false}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+          transport: http
+  # Metrics are pulled by Prometheus (/actuator/prometheus); do not also push them over OTLP
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+
+logging:
+  level:
+    root: INFO
+    az.tarlan.customerprofile: INFO

@@ -1,0 +1,25 @@
+# Prometheus config for the local grafana/otel-lgtm container.
+# Based on the image's default config (/otel-lgtm/prometheus.yaml) plus a scrape job for the app.
+---
+global:
+  scrape_native_histograms: true
+otlp:
+  keep_identifying_resource_attributes: true
+  promote_resource_attributes:
+    - service.instance.id
+    - service.name
+    - service.namespace
+    - service.version
+
+scrape_configs:
+  - job_name: customer-profile-service
+    metrics_path: /actuator/prometheus
+    scrape_interval: 15s
+    static_configs:
+      # The app runs on the host, Prometheus runs inside a container
+      - targets: ["host.docker.internal:8080"]
+
+storage:
+  tsdb:
+    # A 10min time window is enough because it can easily absorb retries and network delays.
+    out_of_order_time_window: 10m

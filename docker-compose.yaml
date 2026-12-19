@@ -1,0 +1,121 @@
+# Local development infrastructure for customer-profile-service.
+#   docker compose up -d     — start
+#   docker compose down      — stop (data is kept in volumes)
+#   docker compose down -v   — stop and wipe data
+#
+# Ports on the host:
+#   5432 — PostgreSQL (matches spring.r2dbc / spring.flyway in application.yaml)
+#   9092 — Kafka      (matches spring.kafka.bootstrap-servers)
+#   8090 — Kafka UI   (http://localhost:8090; 8080 is left for the app itself)
+#   3000 — Grafana    (http://localhost:3000, admin/admin): metrics, traces and logs in one place
+#   4317 — OTLP gRPC  (collector inside grafana/otel-lgtm)
+#   4318 — OTLP HTTP  (the app exports traces here with the 'observability' profile)
+#
+# Observability: run the app with SPRING_PROFILES_ACTIVE=observability. Then
+#   - traces go to Tempo over OTLP (localhost:4318),
+#   - Prometheus (inside otel-lgtm) scrapes host.docker.internal:8080/actuator/prometheus,
+#   - the app writes JSON logs to ./logs, Fluent Bit tails them and ships them to Loki.
+# In Grafana (http://localhost:3000) open Explore and pick Loki / Tempo / Prometheus.
+
+name: customer-profile
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: customer-profile-postgres
+    environment:
+      POSTGRES_DB: customer_profile
+      POSTGRES_USER: customer_profile
+      POSTGRES_PASSWORD: ${CUSTOMER_PROFILE_DB_PASSWORD:-customer_profile}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U customer_profile -d customer_profile"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:4.1.0
+    container_name: customer-profile-kafka
+    ports:
+      - "9092:9092"
+    environment:
+      # Single node in KRaft mode: broker and controller in one process, no ZooKeeper.
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # PLAINTEXT      — inside the docker network (kafka-ui connects here)
+      # PLAINTEXT_HOST — from the host machine (the app connects to localhost:9092)
+      KAFKA_LISTENERS: PLAINTEXT://:29092,PLAINTEXT_HOST://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      # Single broker, so replication factors must be 1.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 15s
+
+  kafka-ui:
+    image: kafbat/kafka-ui:latest
+    container_name: customer-profile-kafka-ui
+    ports:
+      - "8090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: customer-profile-local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      DYNAMIC_CONFIG_ENABLED: "true"
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  # Grafana + Prometheus + Tempo + Loki + OpenTelemetry Collector in a single container (dev only).
+  otel-lgtm:
+    image: grafana/otel-lgtm:latest
+    container_name: customer-profile-otel-lgtm
+    ports:
+      - "3000:3000"
+      - "4317:4317"
+      - "4318:4318"
+    extra_hosts:
+      # Lets Prometheus inside the container reach the app on the host (also on Linux)
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./observability/prometheus.yaml:/otel-lgtm/prometheus.yaml:ro
+      - otel-lgtm-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:3000/api/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Tails ./logs/*.log (JSON written by the app) and forwards the lines to Loki.
+  fluent-bit:
+    image: fluent/fluent-bit:latest
+    container_name: customer-profile-fluent-bit
+    command: ["-c", "/fluent-bit/etc/fluent-bit.yaml"]
+    volumes:
+      - ./observability/fluent-bit.yaml:/fluent-bit/etc/fluent-bit.yaml:ro
+      - ./logs:/var/log/app:ro
+    depends_on:
+      otel-lgtm:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  kafka-data:
+  otel-lgtm-data:
