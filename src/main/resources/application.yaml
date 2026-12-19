@@ -66,3 +66,12 @@ logging:
   level:
     root: INFO
     az.tarlan.customerprofile: INFO
+
+# The API contract is written by hand (static/openapi/customer-profile-api.yaml) and is the
+# source of truth. springdoc is used only to serve the Swagger UI, which is pointed at that file.
+# (springdoc's own generated /v3/api-docs is not authoritative: it has no descriptions or examples.)
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    url: /openapi/customer-profile-api.yaml

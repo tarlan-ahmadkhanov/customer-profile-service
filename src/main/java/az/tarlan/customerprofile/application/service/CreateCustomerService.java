@@ -14,10 +14,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
-/**
- * Logging rules: email, pin and names are personal data and are never logged; customers are
- * referenced by {@code customerId} only.
- */
 @Slf4j
 @Service
 public class CreateCustomerService implements CreateCustomerUseCase {
@@ -76,7 +72,6 @@ public class CreateCustomerService implements CreateCustomerUseCase {
     log.warn("Customer creation rejected: reason={}", reason);
   }
 
-  /** Emits an error if the pin is taken, otherwise completes empty. */
   private Mono<Customer> ensurePinIsFree(Pin pin) {
     if (pin == null) {
       return Mono.empty();

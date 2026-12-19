@@ -11,8 +11,6 @@ Legend: `[x]` — done, `[ ]` — to do.
 
 ---
 
-## 1. Done
-
 ### 1.1 Domain model and business logic
 - [x] **`Pin`** — value object, format validation (7 characters `A-Z0-9`).
 - [x] **`Email`** — value object, format validation and normalization (trim + lower-case) so that uniqueness does not depend on letter case.
@@ -50,18 +48,16 @@ Legend: `[x]` — done, `[ ]` — to do.
 - [x] **Unit tests** (no Spring, no DB): `PinTest`, `EmailTest`, `CustomerTest`, `CreateCustomerServiceTest` (Mockito + StepVerifier, including metric checks).
 - [x] **Integration tests** (Testcontainers, real PostgreSQL): `CustomerPersistenceAdapterTests` — lookups, duplicate email and PIN, multiple customers without a PIN, upsert.
 - [x] `ObservabilityTests` — `/actuator/prometheus` and probes.
-- [x] `contextLoads` passes. 51 tests in total.
+- [x] `contextLoads` passes. 51 tests before the web layer, 76 with it.
 
----
 
-## 2. To do
-
-### 2.1 Web layer (next priority)
-- [ ] REST controller `POST /api/customers` (create customer) with request/response DTOs and input validation.
-- [ ] Unified error handler (`@RestControllerAdvice`): `EmailAlreadyExistsException`/`PinAlreadyExistsException` → 409, validation errors → 400, everything else → 500; error format (e.g. RFC 9457 Problem Details).
-- [ ] Controller tests (`WebTestClient`) and a check that `traceId` is not lost along the reactive chain.
-- [ ] Request access log and HTTP metrics (arrive together with the controllers).
-- [ ] OpenAPI description (springdoc or a contract file), optionally a Postman collection.
+### 2.1 Web layer
+- [x] REST controller `POST /api/v1/customers` (create customer) with request/response DTOs and input validation. The PIN is never returned, only `hasPin`.
+- [x] Unified error handler (`@RestControllerAdvice`) producing RFC 9457 Problem Details: `EmailAlreadyExistsException`/`PinAlreadyExistsException` → 409, validation and malformed input → 400 (field errors, submitted values are not echoed), unexpected errors → 500 without details.
+- [x] Controller tests (`WebTestClient`, `@WebFluxTest`) and end-to-end API tests on PostgreSQL; `traceId` is present in access-log lines.
+- [x] Request access log (method, path, status, duration; no query string or body) and HTTP metrics (`http_server_requests_seconds`).
+- [x] OpenAPI contract written by hand in `src/main/resources/static/openapi/customer-profile-api.yaml` (served at `/openapi/customer-profile-api.yaml`, Swagger UI at `/swagger-ui.html` reads it). `OpenApiContractTest` guards it against drift from the DTOs and domain enums.
+- [ ] Optional: Postman collection for the API.
 
 ### 2.2 Remaining customer scenarios
 - [ ] Get a customer by email and by id (`GET`).
@@ -103,5 +99,4 @@ Legend: `[x]` — done, `[ ]` — to do.
 
 ### 2.8 Technical debt
 - [ ] Fill in the remaining `pom.xml` metadata (organization, license, scm) or leave it out.
-- [ ] Check whether `spring-boot-starter-webclient` and `spring-boot-starter-kafka` are needed (not used in code yet).
 - [ ] Docker: the full stack (Kafka + otel-lgtm + Kafka UI) needs enough memory; when it runs short, containers die with exit code 137.

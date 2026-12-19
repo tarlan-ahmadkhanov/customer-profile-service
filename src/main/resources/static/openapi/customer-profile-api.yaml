@@ -1,0 +1,208 @@
+openapi: 3.0.3
+info:
+  title: Customer Profile Service API
+  version: 1.0.0
+  description: |
+    API of the customer profile service.
+
+    * A customer is identified by **email** (unique, case-insensitive: values are trimmed and lower-cased).
+    * **PIN** is optional but unique. Format: 7 characters `A-Z`, `0-9`.
+    * Errors are returned as RFC 9457 problem details (`application/problem+json`). They never
+      contain submitted values (email, PIN, names).
+servers:
+  - url: http://localhost:8080
+    description: Local development
+tags:
+  - name: Customers
+
+paths:
+  /api/v1/customers:
+    post:
+      tags: [Customers]
+      operationId: createCustomer
+      summary: Create a customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCustomerRequest'
+            examples:
+              withPin:
+                summary: Customer with a PIN
+                value:
+                  email: john.doe@example.com
+                  firstName: John
+                  lastName: Doe
+                  pin: AB12CD3
+              withoutPin:
+                summary: Customer without a PIN
+                value:
+                  email: jane.roe@example.com
+                  firstName: Jane
+                  lastName: Roe
+      responses:
+        '201':
+          description: Customer created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerResponse'
+              example:
+                customerId: 3f2b8c1e-7a4d-4c55-9b1e-2d6f8a9c0e11
+                email: john.doe@example.com
+                firstName: John
+                lastName: Doe
+                hasPin: true
+                status: ACTIVE
+                createdAt: '2026-12-19T12:00:00.123456'
+        '400':
+          description: |
+            Invalid request: validation failed or the body is missing / malformed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblem'
+              example:
+                type: about:blank
+                title: Invalid request
+                status: 400
+                detail: Request validation failed
+                errors:
+                  - field: email
+                    message: must be a well-formed email address
+                  - field: pin
+                    message: 'must be 7 characters: A-Z, 0-9'
+        '409':
+          description: A customer with this email or PIN already exists
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                emailExists:
+                  value:
+                    type: about:blank
+                    title: Email already exists
+                    status: 409
+                    detail: Customer with this email already exists
+                pinExists:
+                  value:
+                    type: about:blank
+                    title: PIN already exists
+                    status: 409
+                    detail: Customer with this pin already exists
+        '415':
+          description: Unsupported content type, only `application/json` is accepted
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Unexpected error. Details are written to the service log only.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Internal server error
+                status: 500
+                detail: Unexpected error
+
+components:
+  schemas:
+    CreateCustomerRequest:
+      type: object
+      description: Request to create a customer. The email identifies the customer.
+      required: [email, firstName, lastName]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          example: john.doe@example.com
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: John
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Doe
+        pin:
+          type: string
+          nullable: true
+          pattern: '^[A-Z0-9]{7}$'
+          description: Optional personal identification number. Unique among customers.
+          example: AB12CD3
+
+    CustomerResponse:
+      type: object
+      description: |
+        Customer profile. The PIN is personal data and is never returned; `hasPin` only tells
+        whether one is set.
+      required: [customerId, email, firstName, lastName, hasPin, status, createdAt]
+      properties:
+        customerId:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+          description: Normalized (trimmed, lower-case) email
+        firstName:
+          type: string
+        lastName:
+          type: string
+        hasPin:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/CustomerStatus'
+        createdAt:
+          type: string
+          format: date-time
+          description: Local date-time without offset
+
+    CustomerStatus:
+      type: string
+      enum: [ACTIVE, INACTIVE]
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          properties:
+            errors:
+              type: array
+              items:
+                $ref: '#/components/schemas/FieldViolation'
+
+    FieldViolation:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          example: email
+        message:
+          type: string
+          example: must be a well-formed email address

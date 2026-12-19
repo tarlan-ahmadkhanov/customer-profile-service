@@ -35,7 +35,6 @@ public class Customer {
     this.createdAt = createdAt;
   }
 
-  /** Rebuilds an already persisted customer, keeping its stored status and creation time. */
   public static Customer restore(
       UUID customerId,
       Pin pin,
